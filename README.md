@@ -80,6 +80,8 @@ systemctl --user edit omarchy-whatsapp     # Environment=OMARCHY_WHATSAPP_PAIRIN
 | Open the panel | Click the bar icon |
 | Move through chats | `j` / `k` or arrow keys |
 | Switch chat list (All, Unread, Favourites, Groups, your lists) | `Tab` / `Shift+Tab`, or click a tab |
+| Open archived chats | `a`, click the **Archived** row, or move above the first chat and press `Enter` |
+| Leave archived chats | `Escape`, `a`, or the back button |
 | Reorder pinned chats (this panel only) | `Shift+↑` / `Shift+↓`, or `Shift+K` / `Shift+J` |
 | Add the chat to / remove it from your lists | `l`, then `Enter` to toggle, `Escape` when done |
 | Refresh chats | Refresh button, or `r` |
@@ -100,6 +102,13 @@ WhatsApp's app-state sync on connect and whenever another device changes them.
 List changes made with `l` sync back to your phone. Reordering pins only
 changes this panel: WhatsApp orders pins by when they were pinned, and linked
 devices often lack the key for the pin collection, so pins are read-only here.
+
+Archived chats stay out of the normal lists, with one **Archived** row and
+the unread count from those chats at the top of the All list, like the phone
+and WhatsApp Web. Opening it shows only archived conversations; leaving it
+returns to the list you came from. Opening an archived chat directly (for
+example from a notification) still works, and there is no archive/unarchive
+action here — use the phone or WhatsApp Web for that.
 
 Opening a chat marks it read on every device. Messages arriving while a
 conversation is open are marked read immediately.
