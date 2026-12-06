@@ -33,8 +33,13 @@ Panel {
   property bool refreshing: false
   property string peekImagePath: ""
   // Which chat list tab is showing: "all", "unread", "favorites", "groups",
-  // or "list:<id>" for one of the user's own WhatsApp lists.
+  // "archived", or "list:<id>" for one of the user's own WhatsApp lists.
   property string activeList: "all"
+  // Archived chats live behind their own row, as on the phone, instead of
+  // mingling with the normal lists.
+  readonly property bool archivedMode: root.activeList === "archived"
+  // The list to return to when the archive is left.
+  property string archiveReturnList: "all"
   // List picker (l): which chat it edits and where its cursor is.
   property bool listPickerOpen: false
   property string listPickerJid: ""
@@ -106,6 +111,12 @@ Panel {
     return false
   }
 
+  // The "Archived" entry sits at the top of the main chat list, so the cursor
+  // can reach it as row -1 while opening the panel still lands on the newest
+  // conversation. Like the phone, it is not repeated under a filter chip.
+  readonly property bool archiveRowVisible: !root.archivedMode && root.activeListId === "all"
+    && root.archivedChats.length > 0
+
   function chatAt(index) {
     var list = root.visibleChats
     if (index < 0 || index >= list.length) return null
@@ -127,13 +138,23 @@ Panel {
   }
 
   readonly property int activeListIndex: {
-    for (var i = 0; i < root.listTabs.length; i++)
+    if (root.archivedMode) return -1
+    for (let i = 0; i < root.listTabs.length; i++)
       if (root.listTabs[i].id === root.activeList) return i
     return 0
   }
 
+  readonly property string activeListId: {
+    if (root.archivedMode) return "archived"
+    var index = root.activeListIndex
+    return index >= 0 ? root.listTabs[index].id : "all"
+  }
+
   function chatInList(chat, listId) {
     if (!chat) return false
+    if (chat.archived === true)
+      return listId === "archived" && ((chat.lastTs || 0) > 0 || (chat.unread || 0) > 0 || (chat.pinned || 0) > 0)
+    if (listId === "archived") return false
     if (listId === "unread") return (chat.unread || 0) > 0
     if (listId === "favorites") return chat.favorite === true
     if (listId === "groups") return chat.isGroup === true
@@ -148,14 +169,50 @@ Panel {
     var epoch = root.client ? root.client.chatsEpoch : 0
     var list = root.chats || []
     if (epoch < 0) return []
-    var listId = root.listTabs[root.activeListIndex].id
+    var listId = root.activeListId
     list = list.filter(function (chat) { return root.chatInList(chat, listId) })
     return list.slice(0, Math.max(1, root.chatLimit))
   }
 
-  onVisibleChatsChanged: {
+  // Archived conversations stay out of the normal lists and live behind their
+  // own row, the way WhatsApp shows them. A chat only appears there once it
+  // has history to show, matching the "All" tab's rule.
+  readonly property var archivedChats: {
+    var epoch = root.client ? root.client.chatsEpoch : 0
+    var list = root.chats || []
+    if (epoch < 0) return []
+    return list.filter(function (chat) { return root.chatInList(chat, "archived") })
+  }
+
+  readonly property int archivedUnread: {
+    var total = 0
+    for (let i = 0; i < root.archivedChats.length; i++)
+      total += Math.max(0, root.archivedChats[i].unread || 0)
+    return total
+  }
+
+  // Keep the cursor inside the rows that actually exist: the Archived entry
+  // above the chats (-1) and the chats themselves.
+  function clampCursor() {
     var count = root.visibleChats.length
-    if (root.cursorIndex > count - 1) root.cursorIndex = Math.max(0, count - 1)
+    if (count === 0) {
+      root.cursorIndex = root.archiveRowVisible ? -1 : 0
+      return
+    }
+    var floor = root.archiveRowVisible ? -1 : 0
+    if (root.cursorIndex < floor) root.cursorIndex = floor
+    if (root.cursorIndex > count - 1) root.cursorIndex = count - 1
+  }
+
+  onVisibleChatsChanged: root.clampCursor()
+
+  // The Archived row only exists while there is something to put behind it.
+  onArchiveRowVisibleChanged: root.clampCursor()
+
+  // Leave the archive when its last chat is unarchived (a new message can do
+  // that on the phone), so the panel never sits on an empty hidden list.
+  onArchivedChatsChanged: {
+    if (root.archivedMode && root.archivedChats.length === 0) root.closeArchive()
   }
 
   function selectList(index) {
@@ -164,12 +221,38 @@ Panel {
     var next = ((index % count) + count) % count
     root.activeList = root.listTabs[next].id
     root.cursorIndex = 0
+    root.clampCursor()
     chatList.positionViewAtBeginning()
     listStrip.positionViewAtIndex(next, ListView.Contain)
   }
 
   function cycleList(direction) {
+    // Tab from the archive goes back to the list it was opened from.
+    if (root.archivedMode) {
+      root.closeArchive()
+      return
+    }
     root.selectList(root.activeListIndex + direction)
+  }
+
+  function openArchive() {
+    if (root.archivedMode || root.archivedChats.length === 0) return
+    root.archiveReturnList = root.activeListId
+    root.activeList = "archived"
+    root.cursorIndex = 0
+    Qt.callLater(function () { if (chatList) chatList.positionViewAtBeginning() })
+  }
+
+  function closeArchive() {
+    var target = root.archiveReturnList || "all"
+    root.activeList = target
+    // On "All" land on the Archived row itself, so the way back is where the
+    // user left; under a filter chip that row is not shown, so start at the top.
+    root.cursorIndex = root.activeListId === "all" && root.archivedChats.length > 0 ? -1 : 0
+    Qt.callLater(function () {
+      if (listStrip) listStrip.positionViewAtIndex(Math.max(0, root.activeListIndex), ListView.Contain)
+      if (chatList) chatList.positionViewAtBeginning()
+    })
   }
 
   // Point the panel at a chat without touching read state. Used by the focus
@@ -182,7 +265,19 @@ Panel {
     root.messages = []
     root.pinToLatest = true
     root.view = "chat"
+    // A notification can point at an archived chat; coming back from it should
+    // land in the archive instead of a list that no longer shows the chat.
+    var chat = root.findChat(jid)
+    if (chat && chat.archived === true && !root.archivedMode) openArchive()
+    else if (chat && chat.archived !== true && root.archivedMode) closeArchive()
     root.client.loadMessages(jid, root.messageLimit)
+  }
+
+  function findChat(jid) {
+    var list = root.chats || []
+    for (let i = 0; i < list.length; i++)
+      if (list[i] && list[i].jid === jid) return list[i]
+    return null
   }
 
   // User-initiated open: marks the chat read and puts the cursor in the reply box.
@@ -223,18 +318,21 @@ Panel {
   function moveCursor(delta) {
     if (root.view !== "chats") return
     var count = root.visibleChats.length
-    if (count === 0) return
+    var floor = root.archiveRowVisible ? -1 : 0
+    if (count === 0 && !root.archiveRowVisible) return
+    var ceiling = count > 0 ? count - 1 : floor
     var next = root.cursorIndex + delta
-    if (next < 0) next = 0
-    if (next > count - 1) next = count - 1
+    if (next < floor) next = floor
+    if (next > ceiling) next = ceiling
     root.cursorIndex = next
-    chatList.positionViewAtIndex(next, ListView.Contain)
+    if (next >= 0) chatList.positionViewAtIndex(next, ListView.Contain)
   }
 
   // Shift+Up/Down: move the pinned chat under the cursor within the pinned
   // group. The order is kept by the daemon and only affects this panel.
   function movePinnedChat(delta) {
     if (root.view !== "chats" || !root.client) return
+    if (root.archivedMode) return
     var chat = root.chatAt(root.cursorIndex)
     var target = root.chatAt(root.cursorIndex + delta)
     if (!chat || !target || (chat.pinned || 0) <= 0 || (target.pinned || 0) <= 0) return
@@ -244,7 +342,7 @@ Panel {
   }
 
   function openListPicker() {
-    if (root.view !== "chats") return
+    if (root.view !== "chats" || root.archivedMode) return
     var chat = root.chatAt(root.cursorIndex)
     if (!chat) return
     if (root.customLists.length === 0) {
@@ -280,6 +378,10 @@ Panel {
 
   function activateCursor() {
     if (root.view !== "chats") return
+    if (root.archiveRowVisible && root.cursorIndex < 0) {
+      root.openArchive()
+      return
+    }
     var chat = root.chatAt(root.cursorIndex)
     if (chat) root.selectChat(chat.jid)
   }
@@ -374,6 +476,9 @@ Panel {
   }
 
   function refreshChats() {
+    // The archived list is a fixed snapshot; Refresh only applies to the
+    // inbox or an open conversation.
+    if (root.archivedMode && root.view === "chats") return
     if (!root.client || root.showLogin || root.refreshing) return
     if (!root.client.linkUp) {
       root.statusLine = "Daemon offline"
@@ -588,6 +693,7 @@ Panel {
         if (root.peekActive) root.closePeek()
         else if (root.logoutConfirmOpen) root.cancelLogout()
         else if (root.view === "chat") root.back()
+        else if (root.archivedMode) root.closeArchive()
         else root.close()
       }
       // Tab walks the chat lists, like the filter chips in WhatsApp.
@@ -599,6 +705,10 @@ Panel {
       onActivateRequested: root.activateCursor()
       onTextKey: function (text) {
         if (text === "r" || text === "R") root.refreshChats()
+        else if ((text === "a" || text === "A") && root.view === "chats" && !root.showLogin) {
+          if (root.archivedMode) root.closeArchive()
+          else root.openArchive()
+        }
       }
 
       // PanelKeyCatcher reports Shift+Up/Down as plain Up/Down and takes "l"
@@ -632,7 +742,7 @@ Panel {
 
           Rectangle {
             id: backButton
-            visible: root.view === "chat"
+            visible: !root.showLogin && (root.view === "chat" || root.archivedMode)
             width: Style.space(26)
             height: Style.space(26)
             anchors.left: parent.left
@@ -657,7 +767,7 @@ Panel {
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onClicked: root.back()
+              onClicked: root.view === "chat" ? root.back() : root.closeArchive()
             }
           }
 
@@ -674,7 +784,7 @@ Panel {
               width: parent.width
               text: root.view === "chat"
                 ? Model.chatTitle(root.activeChat || { jid: root.activeJid, name: "" })
-                : "WhatsApp"
+                : !root.showLogin && root.archivedMode ? "Archived" : "WhatsApp"
               color: root.foreground
               font.family: root.fontFamily
               font.pixelSize: Style.font.subtitle
@@ -689,7 +799,7 @@ Panel {
                 if (root.view === "chat") return ""
                 if (root.needsLogin && root.client && root.client.loginNotice.length > 0) return root.client.loginNotice
                 if (root.needsLogin) return root.hasQr ? "Scan the QR code" : ""
-                var unread = root.client ? root.client.unread : 0
+                var unread = root.archivedMode ? root.archivedUnread : (root.client ? root.client.unread : 0)
                 return unread > 0 ? unread + " unread" : ""
               }
               visible: text.length > 0
@@ -707,7 +817,9 @@ Panel {
             spacing: Style.space(2)
 
             PanelActionButton {
-              visible: !root.showLogin
+              // Refresh is a no-op on the archived list, so keep it out of the
+              // header there just like the list-editing controls.
+              visible: !root.showLogin && !(root.view === "chats" && root.archivedMode)
               iconText: "\uf021"
               tooltipText: root.view === "chat" ? "Refresh this conversation" : "Refresh chats"
               enabled: root.linked && !root.refreshing
@@ -804,6 +916,8 @@ Panel {
             id: listStrip
             width: parent.width
             height: Style.space(24)
+            // The phone hides the filter row behind the archived list.
+            visible: !root.archivedMode
             orientation: ListView.Horizontal
             spacing: Style.space(4)
             clip: true
@@ -849,10 +963,95 @@ Panel {
             }
           }
 
+          // Archived conversations, collapsed behind one row like the phone's
+          // archived list: the first entry under the filter chips, at cursor
+          // index -1 so the newest conversation is still where the cursor opens.
+          CursorSurface {
+            id: archiveRow
+            width: parent.width
+            visible: root.archiveRowVisible
+            implicitHeight: archiveText.implicitHeight + Style.space(10)
+            height: implicitHeight
+            foreground: root.foreground
+            accent: root.bar ? root.bar.urgent : Color.accent
+            hasCursor: root.cursorIndex < 0
+
+            Row {
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.leftMargin: Style.space(8)
+              anchors.rightMargin: Style.space(8)
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(6)
+
+              Text {
+                id: archiveText
+                width: Math.max(0, parent.width - archiveTrailing.width - Style.space(6))
+                text: "Archived"
+                textFormat: Text.PlainText
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                elide: Text.ElideRight
+              }
+
+              Row {
+                id: archiveTrailing
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(6)
+
+                Rectangle {
+                  id: archiveBadge
+                  anchors.verticalCenter: parent.verticalCenter
+                  visible: root.archivedUnread > 0
+                  implicitWidth: archiveBadgeLabel.implicitWidth + Style.space(8)
+                  implicitHeight: archiveBadgeLabel.implicitHeight + Style.space(2)
+                  width: implicitWidth
+                  height: implicitHeight
+                  radius: height / 2
+                  color: root.bar ? root.bar.urgent : Color.urgent
+
+                  Text {
+                    id: archiveBadgeLabel
+                    anchors.centerIn: parent
+                    text: Model.badgeText(root.archivedUnread)
+                    textFormat: Text.PlainText
+                    color: Color.background
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                  }
+                }
+
+                Text {
+                  id: archiveChevron
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: "\uf054"
+                  textFormat: Text.PlainText
+                  color: root.secondaryForeground
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                }
+              }
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onContainsMouseChanged: if (containsMouse) root.cursorIndex = -1
+              onClicked: root.openArchive()
+            }
+          }
+
           Text {
             width: parent.width
-            visible: root.visibleChats.length === 0
-            text: root.activeListIndex === 0 ? "No conversations yet." : "No chats in this list."
+            // With only archived chats left, the Archived row alone says it.
+            visible: root.visibleChats.length === 0 && !root.archiveRowVisible
+            text: root.archivedMode
+              ? "No archived chats."
+              : root.activeListId === "all" ? "No conversations yet." : "No chats in this list."
+            textFormat: Text.PlainText
             color: root.secondaryForeground
             font.family: root.fontFamily
             font.pixelSize: Style.font.body
@@ -1004,7 +1203,12 @@ Panel {
           width: parent.width
           visible: !root.showLogin && root.view === "chats"
           horizontalAlignment: Text.AlignHCenter
-          text: "tab lists \u00b7 \u21e7\u2191\u2193 reorder pins \u00b7 l edit lists \u00b7 r refresh"
+          textFormat: Text.PlainText
+          text: root.archivedMode
+            ? "esc back to chats"
+            : root.archivedChats.length > 0
+              ? "tab lists \u00b7 a archived \u00b7 \u21e7\u2191\u2193 pins \u00b7 l lists \u00b7 r refresh"
+              : "tab lists \u00b7 \u21e7\u2191\u2193 reorder pins \u00b7 l edit lists \u00b7 r refresh"
           color: root.secondaryForeground
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
