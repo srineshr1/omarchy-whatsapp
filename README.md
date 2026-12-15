@@ -118,6 +118,7 @@ omarchy-whatsapp status                          # connection, account, unread
 omarchy-whatsapp send 919812345678@s.whatsapp.net "on my way"
 omarchy-whatsapp chats 10                        # recent chats as JSON
 omarchy-whatsapp refresh                         # resync the chat list from WhatsApp
+omarchy-whatsapp refresh --full                  # also re-read all app state from scratch (missing contact names)
 omarchy-whatsapp focus 919812345678@s.whatsapp.net   # open the panel on a chat
 omarchy-whatsapp open                            # full web client
 omarchy-whatsapp restart | logs | logout

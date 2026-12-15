@@ -267,8 +267,19 @@ function pushChatsSoon() {
   chatsFlushTimer.unref?.()
 }
 
-async function pullLatestFromWhatsApp() {
+// Forget the stored app-state versions so the next sync starts from version 0
+// and fetches full snapshots. Later syncs only fetch patches after the stored
+// version, so a snapshot that was never applied (for example contact names
+// after pairing) would otherwise never come back.
+async function resetAppStateVersions() {
+  if (!appStateKeys) return
+  const cleared = Object.fromEntries(APP_STATE_COLLECTIONS.map((name) => [name, null]))
+  await appStateKeys.set({ 'app-state-sync-version': cleared })
+}
+
+async function pullLatestFromWhatsApp({ full = false } = {}) {
   if (!sock || connection !== 'open') return false
+  if (full) await resetAppStateVersions()
   if (typeof sock.resyncAppState === 'function') {
     await sock.resyncAppState(APP_STATE_COLLECTIONS, false)
   }
@@ -1271,7 +1282,7 @@ async function handleCommand(payload, reply) {
       if (!refreshInFlight && sock && connection === 'open') {
         refreshInFlight = true
         try {
-          await pullLatestFromWhatsApp()
+          await pullLatestFromWhatsApp({ full: payload.full === true })
           await syncLists()
         } catch (err) {
           logger.debug({ err }, 'refresh: whatsapp sync failed')
