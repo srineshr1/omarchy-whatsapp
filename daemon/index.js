@@ -904,7 +904,12 @@ async function connect() {
           // paired, the phone unlinked it and the credentials are dead. If it
           // was never paired, the server merely rejected this pairing attempt —
           // wiping there would throw away the chat cache for nothing.
-          if (creds?.registered) {
+          // QR-linked sessions have creds.me but never get creds.registered, so
+          // outside an open pairing window creds.me counts as paired too.
+          // Inside the window a creds.me without a finished link is the
+          // half-paired case handled below.
+          const pairingOpen = pairingWanted && !pairingStopped
+          if (creds?.registered || (creds?.me?.id && !pairingOpen)) {
             logger.warn('connection: device unlinked from the phone, clearing credentials')
             wipeAuth()
             creds = null
