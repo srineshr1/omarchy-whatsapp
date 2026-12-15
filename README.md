@@ -185,10 +185,12 @@ without another QR scan. To stop the service and delete local data, use
 - **Baileys is an unofficial WhatsApp Web client.** It is not endorsed by
   WhatsApp, and using it carries some risk to your account. It is the same
   mechanism every WhatsApp bridge on Linux uses, but the risk is yours.
-- **The version is pinned deliberately.** `baileys@6.7.24`. npm's `latest`
-  (6.17.16) is deprecated for a message-spoofing zero-day
-  ([GHSA-qvv5-jq5g-4cgg](https://github.com/WhiskeySockets/Baileys/security/advisories/GHSA-qvv5-jq5g-4cgg));
-  do not bump it without checking that advisory.
+- **The version is pinned deliberately.** `baileys@7.2.1`. The 6.x line
+  (6.7.24) is tagged `legacy` on npm and no longer receives incoming messages
+  reliably, because it does not acknowledge WhatsApp's `<status>` stanzas. Avoid
+  anything older than 7.0.0-rc12 / 6.7.22, which are affected by a message-spoofing
+  flaw ([GHSA-qvv5-jq5g-4cgg](https://github.com/WhiskeySockets/Baileys/security/advisories/GHSA-qvv5-jq5g-4cgg)).
+  Check that advisory and the release notes before bumping it.
 - **Plugins run unsandboxed inside `omarchy-shell`.** This one keeps its network
   and protocol work in a separate process for exactly that reason — the QML side
   only parses JSON from a socket it owns — but you should still read the code
@@ -214,12 +216,11 @@ interpreter: `systemctl --user edit omarchy-whatsapp` and add
 **Daemon restart-loops / `EALLOWGIT` / `Permission denied (publickey)`**
 
 The first start installs daemon dependencies from the lockfile.
-`baileys@6.7.24` pulls `libsignal` from GitHub, and npm 12 refuses git
-dependencies unless `allow-git` is set. Setup now opts in for this
-project and clones over HTTPS, so a GitHub SSH key is not required.
-Update the plugin if you installed before that fix — an older lockfile
-recorded `git+ssh`. `git` must be on `PATH` (it is, if you installed
-with `omarchy plugin add`).
+Older releases pinned `baileys@6.7.24`, which pulled `libsignal` from GitHub,
+and npm 12 refuses git dependencies unless `allow-git` is set. Current releases
+install everything from the npm registry, so update the plugin if you see this.
+Setup still opts in to `allow-git` and clones over HTTPS, so a GitHub SSH key
+is never required.
 
 **Widget not in the bar**
 

@@ -287,7 +287,7 @@ function senderNameFor(chatJid, message) {
   const participant = message.key?.participant || message.participant
   if (isGroupJid(chatJid) && participant) {
     return store.lookupName(participant)
-      || store.lookupName(message.key?.participantPn)
+      || store.lookupName(message.key?.participantAlt || message.key?.participantPn)
       || message.pushName
       || prettyJid(participant)
   }
@@ -300,8 +300,10 @@ function learnAliasesFromMessage(raw) {
     store.alias(key.remoteJid, key.remoteJidAlt || key.senderPn)
   }
   if (key.senderLid && key.senderPn) store.alias(key.senderLid, key.senderPn)
-  if (key.participant && key.participantPn) store.alias(key.participant, key.participantPn)
-  if (key.participantLid && key.participantPn) store.alias(key.participantLid, key.participantPn)
+  // Baileys 7 renamed participantPn to participantAlt; older stored keys keep the old name.
+  const participantPn = key.participantAlt || key.participantPn
+  if (key.participant && participantPn) store.alias(key.participant, participantPn)
+  if (key.participantLid && participantPn) store.alias(key.participantLid, participantPn)
 }
 
 function storedToWaContent(message) {
