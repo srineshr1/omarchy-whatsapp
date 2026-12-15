@@ -439,7 +439,10 @@ function ingest(chatJid, raw) {
   const message = flatten(canonicalTarget, raw)
   if (!message.ts) message.ts = Math.floor(Date.now() / 1000)
 
-  const existed = !!store.findMessage(canonicalTarget, message.id)
+  const prior = store.findMessage(canonicalTarget, message.id)
+  const existed = !!prior
+  // A redelivery must not move the message in time or bump the chat to the top.
+  if (prior?.ts) message.ts = prior.ts
 
   store.upsertMessage(canonicalTarget, message)
   const chat = store.touchChat(canonicalTarget, message)
