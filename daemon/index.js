@@ -267,8 +267,19 @@ function pushChatsSoon() {
   chatsFlushTimer.unref?.()
 }
 
-async function pullLatestFromWhatsApp() {
+// Forget the stored app-state versions so the next sync starts from version 0
+// and fetches full snapshots. Later syncs only fetch patches after the stored
+// version, so a snapshot that was never applied (for example contact names
+// after pairing) would otherwise never come back.
+async function resetAppStateVersions() {
+  if (!appStateKeys) return
+  const cleared = Object.fromEntries(APP_STATE_COLLECTIONS.map((name) => [name, null]))
+  await appStateKeys.set({ 'app-state-sync-version': cleared })
+}
+
+async function pullLatestFromWhatsApp({ full = false } = {}) {
   if (!sock || connection !== 'open') return false
+  if (full) await resetAppStateVersions()
   if (typeof sock.resyncAppState === 'function') {
     await sock.resyncAppState(APP_STATE_COLLECTIONS, false)
   }
@@ -287,7 +298,7 @@ function senderNameFor(chatJid, message) {
   const participant = message.key?.participant || message.participant
   if (isGroupJid(chatJid) && participant) {
     return store.lookupName(participant)
-      || store.lookupName(message.key?.participantPn)
+      || store.lookupName(message.key?.participantAlt || message.key?.participantPn)
       || message.pushName
       || prettyJid(participant)
   }
@@ -300,8 +311,10 @@ function learnAliasesFromMessage(raw) {
     store.alias(key.remoteJid, key.remoteJidAlt || key.senderPn)
   }
   if (key.senderLid && key.senderPn) store.alias(key.senderLid, key.senderPn)
-  if (key.participant && key.participantPn) store.alias(key.participant, key.participantPn)
-  if (key.participantLid && key.participantPn) store.alias(key.participantLid, key.participantPn)
+  // Baileys 7 renamed participantPn to participantAlt; older stored keys keep the old name.
+  const participantPn = key.participantAlt || key.participantPn
+  if (key.participant && participantPn) store.alias(key.participant, participantPn)
+  if (key.participantLid && participantPn) store.alias(key.participantLid, participantPn)
 }
 
 function storedToWaContent(message) {
@@ -437,7 +450,10 @@ function ingest(chatJid, raw) {
   const message = flatten(canonicalTarget, raw)
   if (!message.ts) message.ts = Math.floor(Date.now() / 1000)
 
-  const existed = !!store.findMessage(canonicalTarget, message.id)
+  const prior = store.findMessage(canonicalTarget, message.id)
+  const existed = !!prior
+  // A redelivery must not move the message in time or bump the chat to the top.
+  if (prior?.ts) message.ts = prior.ts
 
   store.upsertMessage(canonicalTarget, message)
   const chat = store.touchChat(canonicalTarget, message)
@@ -899,7 +915,12 @@ async function connect() {
           // paired, the phone unlinked it and the credentials are dead. If it
           // was never paired, the server merely rejected this pairing attempt —
           // wiping there would throw away the chat cache for nothing.
-          if (creds?.registered) {
+          // QR-linked sessions have creds.me but never get creds.registered, so
+          // outside an open pairing window creds.me counts as paired too.
+          // Inside the window a creds.me without a finished link is the
+          // half-paired case handled below.
+          const pairingOpen = pairingWanted && !pairingStopped
+          if (creds?.registered || (creds?.me?.id && !pairingOpen)) {
             logger.warn('connection: device unlinked from the phone, clearing credentials')
             wipeAuth()
             creds = null
@@ -1261,7 +1282,7 @@ async function handleCommand(payload, reply) {
       if (!refreshInFlight && sock && connection === 'open') {
         refreshInFlight = true
         try {
-          await pullLatestFromWhatsApp()
+          await pullLatestFromWhatsApp({ full: payload.full === true })
           await syncLists()
         } catch (err) {
           logger.debug({ err }, 'refresh: whatsapp sync failed')

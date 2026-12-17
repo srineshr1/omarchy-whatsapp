@@ -5,13 +5,18 @@
 import net from 'node:net'
 import { socketPath } from './lib/paths.js'
 
-const [command, ...args] = process.argv.slice(2)
+const [command, ...rawArgs] = process.argv.slice(2)
+const full = rawArgs.includes('--full')
+const args = rawArgs.filter((arg) => arg !== '--full')
 
 const USAGE = `Usage: omarchy-whatsapp-ctl <command> [args]
 
   status                 connection state, linked account, unread count
   chats [limit]          most recent chats as JSON
-  refresh [jid] [limit]  resync chats from WhatsApp, then dump the list
+  refresh [--full] [jid] [limit]
+                         resync chats from WhatsApp, then dump the list;
+                         --full forgets the stored sync versions and re-reads
+                         everything, e.g. when contact names are missing
   messages <jid> [limit] a chat's recent messages as JSON
   send <jid> <text...>   send a text message
   read <jid>             mark a chat read
@@ -37,7 +42,7 @@ function buildRequest() {
     case 'chats':
       return { t: 'chats', limit: Number(args[0]) || 40 }
     case 'refresh':
-      return { t: 'refresh', jid: args[0] || undefined, limit: Number(args[1]) || 40 }
+      return { t: 'refresh', jid: args[0] || undefined, limit: Number(args[1]) || 40, full }
     case 'messages':
       if (!args[0]) fail('messages: jid required')
       return { t: 'messages', jid: args[0], limit: Number(args[1]) || 60 }
@@ -79,7 +84,7 @@ const timeout = setTimeout(() => {
   settled = true
   socket.destroy()
   fail('timed out waiting for the daemon')
-}, 15000)
+}, full ? 120000 : 15000)
 
 socket.on('connect', () => socket.write(`${JSON.stringify(request)}\n`))
 

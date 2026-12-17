@@ -87,6 +87,20 @@ test('leaves groups and unmapped phone-number chats unchanged', () => {
   assert.equal(store.routingJid('5218111111111@s.whatsapp.net'), '5218111111111@s.whatsapp.net')
 })
 
+test('keeps the original timestamp when a message is redelivered', () => {
+  const store = makeStore()
+  const jid = '5218111111111@s.whatsapp.net'
+
+  store.upsertMessage(jid, { id: 'dup', fromMe: true, text: 'first', ts: 1000, status: 2 })
+  store.upsertMessage(jid, { id: 'later', fromMe: false, text: 'reply', ts: 1500 })
+  store.upsertMessage(jid, { id: 'dup', fromMe: true, text: 'first', ts: 2000, status: 1 })
+
+  const list = store.messageList(jid, 10)
+  assert.deepEqual(list.map((m) => m.id), ['dup', 'later'])
+  assert.equal(list[0].ts, 1000)
+  assert.equal(list[0].status, 2)
+})
+
 test('returns the original protocol message for a retry', () => {
   const store = makeStore()
   const jid = '123456789012345@lid'

@@ -360,6 +360,9 @@ export class Store {
     if (existing !== -1) {
       const prev = list[existing]
       const merged = { ...prev, ...message }
+      // A redelivered message carries the redelivery time. Keep the time it was
+      // first seen so it stays in place and does not look like new activity.
+      if (prev.ts) merged.ts = prev.ts
       // Receipts and our own send ack can race with Baileys' PENDING upsert.
       // Never let a later event rewind a tick (clock → sent → delivered → read).
       merged.status = Math.max(prev.status || 0, message.status || 0)
