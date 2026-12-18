@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -56,7 +57,7 @@ Panel {
   // Popup content must use the theme foreground. barForeground can switch to
   // a wallpaper-contrast color when the bar is transparent, which may be dark
   // even though the popup surface remains dark.
-  readonly property color foreground: root.bar ? root.bar.foreground : Color.foreground
+  readonly property color foreground: root.bar ? root.bar.foreground : Commons.Color.foreground
   readonly property color secondaryForeground: Qt.darker(root.foreground, 1.5)
   readonly property int chatLimit: root.setting("chatLimit", 40)
   readonly property int messageLimit: root.setting("messageLimit", 60)
@@ -639,8 +640,8 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             radius: 0
             color: backMouse.containsMouse
-              ? Style.hoverFillFor(root.foreground, root.bar ? root.bar.urgent : Color.accent)
-              : Style.normalFillFor(root.foreground, Color.accent)
+              ? Style.hoverFillFor(root.foreground, root.bar ? root.bar.urgent : Commons.Color.accent)
+              : Style.normalFillFor(root.foreground, Commons.Color.accent)
             border.color: root.foreground
             border.width: 1
 
@@ -693,7 +694,7 @@ Panel {
                 return unread > 0 ? unread + " unread" : ""
               }
               visible: text.length > 0
-              color: root.statusLine.length > 0 ? (root.bar ? root.bar.urgent : Color.urgent) : root.secondaryForeground
+              color: root.statusLine.length > 0 ? (root.bar ? root.bar.urgent : Commons.Color.urgent) : root.secondaryForeground
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               elide: Text.ElideRight
@@ -732,7 +733,7 @@ Panel {
               iconText: "\uf011"
               tooltipText: "Log out of WhatsApp"
               foreground: root.foreground
-              hoverColor: root.bar ? root.bar.urgent : Color.urgent
+              hoverColor: root.bar ? root.bar.urgent : Commons.Color.urgent
               fontFamily: root.fontFamily
               onClicked: root.requestLogout()
             }
@@ -822,11 +823,11 @@ Panel {
               height: ListView.view.height
               radius: height / 2
               color: listChip.active
-                ? Style.selectedFillFor(root.foreground, root.bar ? root.bar.urgent : Color.accent)
+                ? Style.selectedFillFor(root.foreground, root.bar ? root.bar.urgent : Commons.Color.accent)
                 : chipMouse.containsMouse
-                  ? Style.hoverFillFor(root.foreground, root.bar ? root.bar.urgent : Color.accent)
-                  : Style.normalFillFor(root.foreground, Color.accent)
-              border.color: listChip.active ? (root.bar ? root.bar.urgent : Color.accent) : "transparent"
+                  ? Style.hoverFillFor(root.foreground, root.bar ? root.bar.urgent : Commons.Color.accent)
+                  : Style.normalFillFor(root.foreground, Commons.Color.accent)
+              border.color: listChip.active ? (root.bar ? root.bar.urgent : Commons.Color.accent) : "transparent"
               border.width: 1
 
               Text {
@@ -911,7 +912,7 @@ Panel {
                 implicitHeight: rowText.implicitHeight + Style.space(10)
                 height: implicitHeight
                 foreground: root.foreground
-                accent: root.bar ? root.bar.urgent : Color.accent
+                accent: root.bar ? root.bar.urgent : Commons.Color.accent
                 hasCursor: root.cursorIndex === chatRow.index
 
                 Column {
@@ -973,13 +974,13 @@ Panel {
                     width: implicitWidth
                     height: implicitHeight
                     radius: height / 2
-                    color: root.bar ? root.bar.urgent : Color.urgent
+                    color: root.bar ? root.bar.urgent : Commons.Color.urgent
 
                     Text {
                       id: badgeLabel
                       anchors.centerIn: parent
                       text: Model.badgeText(chatRow.modelData.unread)
-                      color: Color.background
+                      color: Commons.Color.background
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.caption
                       font.bold: true
@@ -1087,8 +1088,8 @@ Panel {
                   anchors.left: messageRow.modelData.fromMe ? undefined : parent.left
                   radius: Style.cornerRadius > 0 ? Style.cornerRadius : Style.space(6)
                   color: messageRow.modelData.fromMe
-                    ? Style.selectedFillFor(root.foreground, root.bar ? root.bar.urgent : Color.accent)
-                    : Style.normalFillFor(root.foreground, Color.accent)
+                    ? Style.selectedFillFor(root.foreground, root.bar ? root.bar.urgent : Commons.Color.accent)
+                    : Style.normalFillFor(root.foreground, Commons.Color.accent)
 
                   Column {
                     id: bubbleContent
@@ -1109,7 +1110,7 @@ Panel {
                       visible: bubbleRow.showSender
                       width: Math.min(implicitWidth, bubbleRow.maxInner)
                       text: messageRow.modelData.senderName || ""
-                      color: root.bar ? root.bar.urgent : Color.accent
+                      color: root.bar ? root.bar.urgent : Commons.Color.accent
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.caption
                       font.bold: true
@@ -1240,9 +1241,9 @@ Panel {
                       visible: bubbleRow.showBody
                       width: Math.min(implicitWidth, bubbleRow.maxInner)
                       textFormat: Text.StyledText
-                      text: Model.formatMessageText(messageRow.modelData.text, root.bar ? root.bar.urgent : Color.accent)
+                      text: Model.formatMessageText(messageRow.modelData.text, root.bar ? root.bar.urgent : Commons.Color.accent)
                       color: root.foreground
-                      linkColor: root.bar ? root.bar.urgent : Color.accent
+                      linkColor: root.bar ? root.bar.urgent : Commons.Color.accent
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.body
                       wrapMode: Text.Wrap
@@ -1270,7 +1271,7 @@ Panel {
                         return stampText + " " + Model.statusGlyph(messageRow.modelData.status)
                       }
                       color: messageRow.modelData.fromMe && Model.statusIsRead(messageRow.modelData.status)
-                        ? (root.bar ? root.bar.urgent : Color.accent)
+                        ? (root.bar ? root.bar.urgent : Commons.Color.accent)
                         : root.secondaryForeground
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.caption
@@ -1288,7 +1289,7 @@ Panel {
                           width: reactionLabel.implicitWidth + Style.space(10)
                           height: Style.space(22)
                           radius: height / 2
-                          color: Style.normalFillFor(root.foreground, Color.accent)
+                          color: Style.normalFillFor(root.foreground, Commons.Color.accent)
                           border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.28)
                           border.width: 1
 
@@ -1427,7 +1428,7 @@ Panel {
               anchors.rightMargin: Style.space(6)
               anchors.verticalCenter: parent.verticalCenter
               foreground: root.foreground
-              accent: root.bar ? root.bar.urgent : Color.accent
+              accent: root.bar ? root.bar.urgent : Commons.Color.accent
               placeholderText: root.linked ? "Reply\u2026" : "Not connected"
               enabled: root.linked
               onAccepted: root.sendReply()
@@ -1475,7 +1476,7 @@ Panel {
         visible: root.listPickerOpen
         anchors.fill: parent
         z: 10
-        color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.94)
+        color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.94)
         focus: root.listPickerOpen
 
         Keys.onPressed: function (event) {
@@ -1529,7 +1530,7 @@ Panel {
               width: parent.width
               height: pickerLabel.implicitHeight + Style.space(10)
               foreground: root.foreground
-              accent: root.bar ? root.bar.urgent : Color.accent
+              accent: root.bar ? root.bar.urgent : Commons.Color.accent
               hasCursor: root.listPickerIndex === pickerRow.index
 
               Text {
@@ -1718,7 +1719,7 @@ Panel {
               width: peekVideo.duration > 0 ? parent.width * peekVideo.position / peekVideo.duration : 0
               height: parent.height
               radius: parent.radius
-              color: root.bar ? root.bar.urgent : Color.accent
+              color: root.bar ? root.bar.urgent : Commons.Color.accent
             }
           }
 
